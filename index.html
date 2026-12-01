@@ -36,7 +36,7 @@ main{max-width:1000px;margin:0 auto;padding:1rem}.hide{display:none!important}
 <h1 style="color:var(--blue)">PressureLog</h1><p class="mut">Your private blood pressure diary, on every device.</p>
 <div id="nameWrap" class="hide"><label for="aName">Full name</label><input id="aName" autocomplete="name"></div>
 <label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email">
-<label for="aPass">Password (min 8 characters)</label><input id="aPass" type="password" autocomplete="current-password">
+<label for="aPass">Password (min 8 characters)</label><div style="position:relative"><input id="aPass" type="password" autocomplete="current-password" style="padding-right:3rem"><button type="button" id="aEye" aria-label="Show password" style="position:absolute;right:.3rem;top:50%;transform:translateY(-50%);background:none;border:0;font-size:1.3rem;cursor:pointer">👁️</button></div>
 <p class="err" id="aErr"></p>
 <button class="btn" id="aGo" style="width:100%">Log in</button>
 <p class="mut" style="text-align:center"><a href="#" id="aSw">New here? Create an account</a> · <a href="#" id="aForgot">Forgot password</a></p>
@@ -114,6 +114,7 @@ function init(){
 }
 // ---------- auth ----------
 let signup=false;
+$("#aEye").onclick=()=>{const p=$("#aPass"),h=p.type==="password";p.type=h?"text":"password";$("#aEye").textContent=h?"🙈":"👁️";$("#aEye").setAttribute("aria-label",h?"Hide password":"Show password")};
 $("#aSw").onclick=e=>{e.preventDefault();signup=!signup;$("#nameWrap").classList.toggle("hide",!signup);$("#aGo").textContent=signup?"Create account":"Log in";$("#aSw").textContent=signup?"Have an account? Log in":"New here? Create an account";$("#aErr").textContent=""};
 $("#aForgot").onclick=async e=>{e.preventDefault();const em=$("#aEmail").value.trim();if(!em)return $("#aErr").textContent="Enter your email first.";const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.href.split("#")[0]});$("#aErr").textContent=error?error.message:"Password reset email sent."};
 $("#aGo").onclick=async()=>{
