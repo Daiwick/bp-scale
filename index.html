@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PressureLog – Blood Pressure Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{--bg:#f6fafb;--card:#fff;--ink:#12303a;--mut:#5f7a84;--line:#dbe8ec;--blue:#1f6fb2;--teal:#0e9aa7;--ok:#1e9e6a;--warn:#d99a00;--hi:#e0662b;--crit:#c8283d}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2,h3{margin:0 0 .5rem;letter-spacing:-.01em}h2{font-size:1.35rem}h3{font-size:1rem;color:var(--mut);font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:linear-gradient(135deg,var(--blue),var(--teal));color:#fff;border:0;border-radius:10px;padding:.65rem 1.1rem;cursor:pointer;font-weight:600}
+.btn.alt{background:#fff;color:var(--blue);border:1px solid var(--line)}.btn.danger{background:var(--crit)}.btn.sm{padding:.3rem .6rem;font-size:.85rem}
+input,select,textarea{width:100%;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:#fff}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+label{display:block;font-size:.85rem;color:var(--mut);margin:.7rem 0 .2rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.1rem;box-shadow:0 1px 3px rgba(18,48,58,.05)}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:120px}
+.big{font-size:2.2rem;font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:.9rem}
+.tag{display:inline-block;padding:.15rem .6rem;border-radius:99px;color:#fff;font-size:.82rem;font-weight:600}
+nav{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:.3rem;padding:.5rem 1rem;overflow-x:auto}
+nav b{color:var(--blue);margin-right:auto;white-space:nowrap}nav button{background:none;border:0;padding:.5rem .8rem;border-radius:8px;cursor:pointer;color:var(--mut);white-space:nowrap}
+nav button.on{background:#e6f4f6;color:var(--blue);font-weight:600}
+main{max-width:1000px;margin:0 auto;padding:1rem}.hide{display:none!important}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{padding:.55rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#auth{max-width:400px;margin:8vh auto;padding:1rem}.err{color:var(--crit);font-size:.9rem;min-height:1.3rem}
+.disc{font-size:.8rem;color:var(--mut);margin-top:1.5rem;padding:.8rem;border-left:3px solid var(--teal);background:#eef7f8;border-radius:6px}
+#toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:.6rem 1rem;border-radius:10px;opacity:0;transition:.25s;pointer-events:none}#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="cfgerr" class="hide" style="padding:2rem"><h2>Setup needed</h2><p>Open <code>index.html</code> and fill in SUPABASE_URL and SUPABASE_ANON_KEY (see SETUP.md).</p></div>
+
+<section id="auth" class="hide"><div class="card">
+<h1 style="color:var(--blue)">PressureLog</h1><p class="mut">Your private blood pressure diary, on every device.</p>
+<div id="nameWrap" class="hide"><label for="aName">Full name</label><input id="aName" autocomplete="name"></div>
+<label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email">
+<label for="aPass">Password (min 8 characters)</label><input id="aPass" type="password" autocomplete="current-password">
+<p class="err" id="aErr"></p>
+<button class="btn" id="aGo" style="width:100%">Log in</button>
+<p class="mut" style="text-align:center"><a href="#" id="aSw">New here? Create an account</a> · <a href="#" id="aForgot">Forgot password</a></p>
+</div><p class="disc">PressureLog is a tracking tool, not a diagnostic system. It does not replace advice from a doctor.</p></section>
+
+<div id="app" class="hide">
+<nav><b>PressureLog</b>
+<button data-v="dash">Dashboard</button><button data-v="add">Add Reading</button><button data-v="hist">History</button><button data-v="ana">Analytics</button><button data-v="rep">Reports</button><button id="out">Log out</button></nav>
+<main>
+<section id="v-dash"><h2>Dashboard</h2>
+<div id="crit" class="card hide" style="border-color:var(--crit);margin-bottom:1rem"><b style="color:var(--crit)">Latest reading is in the hypertensive crisis range.</b> If it stays this high after resting and re-measuring, or you have chest pain, shortness of breath, weakness, vision or speech changes, call emergency services.</div>
+<div class="grid" id="kpis"></div>
+<div class="card" style="margin-top:1rem"><h3>Recent readings</h3><div class="tw" id="recent"></div></div></section>
+
+<section id="v-add" class="hide"><div class="card"><h2 id="fTitle">Add reading</h2>
+<form id="f" novalidate>
+<div class="row"><div><label>Systolic SYS (mmHg)</label><input id="fS" type="number" inputmode="numeric" min="50" max="300"></div>
+<div><label>Diastolic DIA (mmHg)</label><input id="fD" type="number" inputmode="numeric" min="30" max="200"></div>
+<div><label>Pulse PUL (BPM)</label><input id="fP" type="number" inputmode="numeric" min="20" max="250"></div></div>
+<div class="row"><div><label>Date</label><input id="fDate" type="date"></div><div><label>Time</label><input id="fTime" type="time"></div>
+<div><label>Time of day</label><select id="fCat"><option>Morning</option><option>Afternoon</option><option>Evening</option><option>Night</option></select></div></div>
+<div class="row"><div><label>Arm used</label><select id="fArm"><option>Left</option><option>Right</option></select></div>
+<div><label>Body position</label><select id="fPos"><option>Sitting</option><option>Standing</option><option>Lying</option></select></div>
+<div><label>Irregular heartbeat shown?</label><select id="fIrr"><option value="0">No</option><option value="1">Yes</option></select></div></div>
+<p class="mut" id="fCalc">Pulse pressure and MAP are calculated automatically.</p>
+<label>Notes or symptoms</label><textarea id="fNotes" rows="3" maxlength="500"></textarea>
+<p class="err" id="fErr"></p>
+<div class="row"><button class="btn" id="fSave">Save reading</button><button type="button" class="btn alt hide" id="fCancel">Cancel edit</button></div>
+</form></div></section>
+
+<section id="v-hist" class="hide"><h2>History</h2>
+<div class="card"><div class="row"><div><label>From</label><input type="date" id="hFrom"></div><div><label>To</label><input type="date" id="hTo"></div><div><label>Search</label><input id="hQ" placeholder="notes, arm, position"></div></div>
+<div class="tw" id="hist" style="margin-top:.8rem"></div></div></section>
+
+<section id="v-ana" class="hide"><h2>Analytics</h2>
+<div class="card"><div class="row"><div><label>Range</label><select id="aRange"><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></div></div>
+<div style="height:320px;margin-top:.8rem"><canvas id="ch"></canvas></div></div>
+<div class="card" style="margin-top:1rem"><h3>Weekly summary</h3><div class="tw" id="wk"></div></div>
+<div class="card" style="margin-top:1rem"><h3>Monthly summary</h3><div class="tw" id="mo"></div></div></section>
+
+<section id="v-rep" class="hide"><h2>Reports</h2>
+<div class="card"><h3>PDF report</h3>
+<div class="row"><div><label>From</label><input type="date" id="rFrom"></div><div><label>To</label><input type="date" id="rTo"></div></div>
+<div class="row" style="margin-top:.8rem"><button class="btn" id="pdfRange">Download Report (PDF)</button><button class="btn alt" id="pdfAll">Complete history</button></div>
+<div class="row"><div><label>Monthly report</label><input type="month" id="rMonth"></div><button class="btn alt" id="pdfMonth">Download month</button></div></div>
+<div class="card" style="margin-top:1rem"><h3>Classification thresholds (mmHg)</h3>
+<p class="mut">Defaults follow the 2017 ACC/AHA adult guideline. Change only if your doctor advises.</p>
+<div class="row"><div><label>Elevated: SYS from</label><input id="tEl" type="number"></div><div><label>Stage 1: SYS / DIA from</label><div class="row"><input id="tS1" type="number"><input id="tD1" type="number"></div></div>
+<div><label>Stage 2: SYS / DIA from</label><div class="row"><input id="tS2" type="number"><input id="tD2" type="number"></div></div></div>
+<div class="row" style="margin-top:.8rem"><button class="btn alt" id="tSave">Save thresholds</button><button class="btn alt" id="tReset">Reset defaults</button></div></div>
+<div class="card" style="margin-top:1rem"><h3>Your data</h3><div class="row"><button class="btn alt" id="exp">Export all data (JSON)</button><button class="btn danger" id="delData">Delete all readings</button><button class="btn danger" id="delAcc">Delete account</button></div></div>
+</main>
+<p class="disc" style="max-width:968px;margin:1rem auto 2rem">Medical disclaimer: PressureLog is for personal tracking and is not a diagnostic tool. Classifications are general guidance only. Talk to a doctor about your readings. Seek urgent medical help for readings of 180/120 or higher with symptoms (chest pain, breathlessness, severe headache, weakness, vision or speech changes), or any reading that worries you.</p>
+</div><div id="toast"></div>
+
+<script>
+// ===== CONFIG: paste your Supabase project values (the anon key is public by design; Row Level Security protects data) =====
+const SUPABASE_URL = "https://bvqnwvybrzkxmhowfkob.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2cW53dnlicnpreG1ob3dma29iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDIxODksImV4cCI6MjExMTY3ODE4OX0.6e9OmZoKwQaIfdm2iGhT9BQ_3J5CgUPwyQXt5pp1FVM";
+// =====================================================================================================================
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("on");setTimeout(()=>t.classList.remove("on"),2600)};
+const DEF={el:120,s1:130,d1:80,s2:140,d2:90};
+let sb,user,R=[],T={...DEF},editId=null,chart=null,chan=null;
+
+if(!SUPABASE_URL||!SUPABASE_ANON_KEY){$("#cfgerr").classList.remove("hide")}else init();
+
+function init(){
+  sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  sb.auth.onAuthStateChange((_e,s)=>{ if(s?.user){ if(user?.id!==s.user.id){user=s.user;start()} else user=s.user } else {user=null;stop()} });
+  sb.auth.getSession().then(({data})=>{ if(!data.session) stop() });
+}
+// ---------- auth ----------
+let signup=false;
+$("#aSw").onclick=e=>{e.preventDefault();signup=!signup;$("#nameWrap").classList.toggle("hide",!signup);$("#aGo").textContent=signup?"Create account":"Log in";$("#aSw").textContent=signup?"Have an account? Log in":"New here? Create an account";$("#aErr").textContent=""};
+$("#aForgot").onclick=async e=>{e.preventDefault();const em=$("#aEmail").value.trim();if(!em)return $("#aErr").textContent="Enter your email first.";const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.href.split("#")[0]});$("#aErr").textContent=error?error.message:"Password reset email sent."};
+$("#aGo").onclick=async()=>{
+  const em=$("#aEmail").value.trim(),pw=$("#aPass").value,nm=$("#aName").value.trim(),err=$("#aErr");err.textContent="";
+  if(!/^\S+@\S+\.\S+$/.test(em))return err.textContent="Enter a valid email address.";
+  if(pw.length<8)return err.textContent="Password must be at least 8 characters.";
+  if(signup&&!nm)return err.textContent="Enter your name for the report.";
+  $("#aGo").disabled=true;
+  const r=signup?await sb.auth.signUp({email:em,password:pw,options:{data:{name:nm}}}):await sb.auth.signInWithPassword({email:em,password:pw});
+  $("#aGo").disabled=false;
+  if(r.error)err.textContent=r.error.message;
+  else if(signup&&!r.data.session)err.textContent="Account created. Check your email to confirm, then log in.";
+};
+$("#out").onclick=()=>sb.auth.signOut();
+function stop(){R=[];if(chan){sb.removeChannel(chan);chan=null}$("#app").classList.add("hide");$("#auth").classList.remove("hide")}
+async function start(){
+  $("#auth").classList.add("hide");$("#app").classList.remove("hide");
+  T={...DEF,...(user.user_metadata?.thresholds||{})};fillT();resetForm();
+  await load();show("dash");
+  chan=sb.channel("r-"+user.id).on("postgres_changes",{event:"*",schema:"public",table:"readings",filter:"user_id=eq."+user.id},()=>load()).subscribe();
+}
+// ---------- data ----------
+async function load(){
+  const{data,error}=await sb.from("readings").select("*").order("measured_at",{ascending:false}).limit(5000);
+  if(error)return toast("Could not load readings: "+error.message);
+  R=data;render();
+}
+function show(v){$$("main>section").forEach(s=>s.classList.toggle("hide",s.id!=="v-"+v));$$("nav [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));if(v==="ana")drawAna();window.scrollTo(0,0)}
+$$("nav [data-v]").forEach(b=>b.onclick=()=>{if(b.dataset.v!=="add")resetForm();show(b.dataset.v)});
+// ---------- classification ----------
+function cls(s,d){
+  if(s>180||d>120)return{n:"Hypertensive crisis",c:"var(--crit)",k:4};
+  if(s>=T.s2||d>=T.d2)return{n:"High (Stage 2)",c:"var(--hi)",k:3};
+  if(s>=T.s1||d>=T.d1)return{n:"High (Stage 1)",c:"var(--warn)",k:2};
+  if(s>=T.el)return{n:"Elevated",c:"var(--warn)",k:1};
+  return{n:"Normal",c:"var(--ok)",k:0};
+}
+const tag=r=>{const c=cls(r.sys,r.dia);return`<span class="tag" style="background:${c.c}">${c.n}</span>`};
+const pp=r=>r.sys-r.dia, map=r=>Math.round((r.sys+2*r.dia)/3);
+const fmt=r=>new Date(r.measured_at).toLocaleString([],{dateStyle:"medium",timeStyle:"short"});
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):"–";
+// ---------- render ----------
+function render(){dash();hist();drawAna();summaries()}
+function dash(){
+  const l=R[0];$("#crit").classList.toggle("hide",!(l&&cls(l.sys,l.dia).k===4));
+  if(!R.length){$("#kpis").innerHTML=`<div class="card" style="grid-column:1/-1"><h3>No readings yet</h3><p>Add your first reading to see your dashboard.</p><button class="btn" onclick="show('add')">Add reading</button></div>`;$("#recent").innerHTML="";return}
+  const hi=R.reduce((a,b)=>b.sys>a.sys?b:a),lo=R.reduce((a,b)=>b.sys<a.sys?b:a);
+  const k=(t,v,s="")=>`<div class="card"><h3>${t}</h3><div class="big">${v}</div><div class="mut">${s}</div></div>`;
+  $("#kpis").innerHTML=k("Latest reading",`${l.sys}/${l.dia}`,tag(l)+"<br>"+fmt(l))+k("Latest pulse",`${l.pul} <small class="mut">BPM</small>`,l.irregular?"Irregular heartbeat flagged":"")+
+   k("Average",`${avg(R.map(r=>r.sys))}/${avg(R.map(r=>r.dia))}`,`Pulse ${avg(R.map(r=>r.pul))} BPM`)+
+   k("Highest",`${hi.sys}/${hi.dia}`,fmt(hi))+k("Lowest",`${lo.sys}/${lo.dia}`,fmt(lo))+k("Measurements",R.length,`MAP ${map(l)} · pulse pressure ${pp(l)}`);
+  $("#recent").innerHTML=table(R.slice(0,5),false);
+}
+function table(rows,act){
+  if(!rows.length)return'<p class="mut">No readings match.</p>';
+  return`<table><thead><tr><th>Date</th><th>SYS</th><th>DIA</th><th>PUL</th><th>Status</th><th>Details</th>${act?"<th></th>":""}</tr></thead><tbody>`+rows.map(r=>`<tr><td>${fmt(r)}</td><td>${r.sys}</td><td>${r.dia}</td><td>${r.pul}</td><td>${tag(r)}</td><td class="mut">${r.category}, ${r.arm} arm, ${r.position}, PP ${pp(r)}, MAP ${map(r)}${r.irregular?", irregular":""}${r.notes?" · "+esc(r.notes):""}</td>${act?`<td><button class="btn alt sm" onclick="edit('${r.id}')">Edit</button> <button class="btn danger sm" onclick="del('${r.id}')">Delete</button></td>`:""}</tr>`).join("")+"</tbody></table>";
+}
+const ymd=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+function inRange(a,f,t){return a.filter(r=>{const d=ymd(r.measured_at);return(!f||d>=f)&&(!t||d<=t)})}
+function hist(){
+  const q=$("#hQ").value.toLowerCase();
+  const rows=inRange(R,$("#hFrom").value,$("#hTo").value).filter(r=>!q||[r.notes,r.arm,r.position,r.category].join(" ").toLowerCase().includes(q));
+  $("#hist").innerHTML=table(rows,true);
+}
+["#hFrom","#hTo","#hQ"].forEach(s=>$(s).oninput=hist);
+// ---------- form ----------
+function resetForm(){editId=null;$("#f").reset();const n=new Date();$("#fDate").value=ymd(n);$("#fTime").value=n.toTimeString().slice(0,5);const h=n.getHours();$("#fCat").value=h<12?"Morning":h<17?"Afternoon":h<21?"Evening":"Night";$("#fTitle").textContent="Add reading";$("#fCancel").classList.add("hide");$("#fErr").textContent="";calc()}
+function calc(){const s=+$("#fS").value,d=+$("#fD").value;$("#fCalc").textContent=s&&d?`Pulse pressure ${s-d} mmHg · MAP ${Math.round((s+2*d)/3)} mmHg`:"Pulse pressure and MAP are calculated automatically."}
+$("#fS").oninput=$("#fD").oninput=calc;
+$("#fCancel").onclick=()=>{resetForm();show("hist")};
+window.edit=id=>{const r=R.find(x=>x.id===id);if(!r)return;editId=id;const d=new Date(r.measured_at);
+  $("#fS").value=r.sys;$("#fD").value=r.dia;$("#fP").value=r.pul;$("#fDate").value=ymd(d);$("#fTime").value=d.toTimeString().slice(0,5);
+  $("#fCat").value=r.category;$("#fArm").value=r.arm;$("#fPos").value=r.position;$("#fIrr").value=r.irregular?"1":"0";$("#fNotes").value=r.notes||"";
+  $("#fTitle").textContent="Edit reading";$("#fCancel").classList.remove("hide");calc();show("add")};
+window.del=async id=>{if(!confirm("Delete this reading permanently?"))return;const{error}=await sb.from("readings").delete().eq("id",id);if(error)toast(error.message);else{toast("Reading deleted");load()}};
+$("#f").onsubmit=async e=>{
+  e.preventDefault();const err=$("#fErr");err.textContent="";
+  const s=+$("#fS").value,d=+$("#fD").value,p=+$("#fP").value;
+  if(!(s>=50&&s<=300))return err.textContent="Systolic must be between 50 and 300.";
+  if(!(d>=30&&d<=200))return err.textContent="Diastolic must be between 30 and 200.";
+  if(d>=s)return err.textContent="Diastolic must be lower than systolic.";
+  if(!(p>=20&&p<=250))return err.textContent="Pulse must be between 20 and 250.";
+  if(!$("#fDate").value||!$("#fTime").value)return err.textContent="Choose a date and time.";
+  const when=new Date($("#fDate").value+"T"+$("#fTime").value);if(when>new Date(Date.now()+6e4))return err.textContent="Date and time can't be in the future.";
+  const row={sys:s,dia:d,pul:p,measured_at:when.toISOString(),category:$("#fCat").value,arm:$("#fArm").value,position:$("#fPos").value,irregular:$("#fIrr").value==="1",notes:$("#fNotes").value.trim()||null};
+  $("#fSave").disabled=true;
+  const{error}=editId?await sb.from("readings").update(row).eq("id",editId):await sb.from("readings").insert({...row,user_id:user.id});
+  $("#fSave").disabled=false;
+  if(error)return err.textContent="Could not save: "+error.message;
+  const wasEdit=!!editId,c=cls(s,d);resetForm();await load();toast(wasEdit?"Reading updated":"Reading saved");show(wasEdit?"hist":"dash");
+  if(c.k===4)alert("This reading is in the hypertensive crisis range (above 180 and/or 120). Rest for 5 minutes and measure again. If it stays this high, or you have chest pain, breathlessness, weakness, vision or speech changes, seek emergency care now.");
+};
+// ---------- charts ----------
+function mkChart(cv,rows,anim){
+  const a=[...rows].reverse();
+  return new Chart(cv,{type:"line",data:{labels:a.map(r=>new Date(r.measured_at).toLocaleDateString([],{month:"short",day:"numeric"})),datasets:[
+    {label:"Systolic",data:a.map(r=>r.sys),borderColor:"#1f6fb2",backgroundColor:"#1f6fb2",tension:.25},
+    {label:"Diastolic",data:a.map(r=>r.dia),borderColor:"#0e9aa7",backgroundColor:"#0e9aa7",tension:.25},
+    {label:"Pulse",data:a.map(r=>r.pul),borderColor:"#e0662b",backgroundColor:"#e0662b",borderDash:[5,4],tension:.25}]},
+    options:{responsive:!!anim,animation:anim?{}:false,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{position:"bottom"}},scales:{y:{title:{display:true,text:"mmHg / BPM"}}}}});
+}
+function drawAna(){
+  if($("#v-ana").classList.contains("hide"))return;
+  const n=+$("#aRange").value,rows=n?R.filter(r=>new Date(r.measured_at)>Date.now()-n*864e5):R;
+  if(chart)chart.destroy();chart=mkChart($("#ch"),rows,true);
+}
+$("#aRange").onchange=drawAna;
+function group(keyf){const m={};R.forEach(r=>(m[keyf(new Date(r.measured_at))]??=[]).push(r));return Object.entries(m).sort((a,b)=>b[0].localeCompare(a[0]))}
+function sumTable(g,lab){return g.length?`<table><thead><tr><th>${lab}</th><th>Readings</th><th>Avg SYS/DIA</th><th>Avg pulse</th><th>Highest SYS</th><th>Status of average</th></tr></thead><tbody>`+g.map(([k,a])=>`<tr><td>${k}</td><td>${a.length}</td><td>${avg(a.map(r=>r.sys))}/${avg(a.map(r=>r.dia))}</td><td>${avg(a.map(r=>r.pul))}</td><td>${Math.max(...a.map(r=>r.sys))}</td><td>${tag({sys:avg(a.map(r=>r.sys)),dia:avg(a.map(r=>r.dia))})}</td></tr>`).join("")+"</tbody></table>":'<p class="mut">No data yet.</p>'}
+function summaries(){
+  const wk=d=>{const x=new Date(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return"Week of "+ymd(x)};
+  $("#wk").innerHTML=sumTable(group(wk).slice(0,12),"Week");
+  $("#mo").innerHTML=sumTable(group(d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")).slice(0,12),"Month");
+}
+// ---------- PDF ----------
+function pdf(rows,label){
+  if(!rows.length)return toast("No readings in that period.");
+  const{jsPDF}=window.jspdf,doc=new jsPDF(),W=doc.internal.pageSize.getWidth(),name=user.user_metadata?.name||user.email;
+  doc.setFillColor(14,154,167);doc.rect(0,0,W,26,"F");doc.setTextColor(255);doc.setFontSize(18);doc.text("Blood Pressure Report",14,12);doc.setFontSize(10);doc.text("Generated "+new Date().toLocaleDateString(),14,20);
+  doc.setTextColor(18,48,58);doc.setFontSize(11);doc.text(`Name: ${name}`,14,36);doc.text(`Period: ${label}`,14,42);
+  const sy=rows.map(r=>r.sys),di=rows.map(r=>r.dia),pu=rows.map(r=>r.pul),hi=rows.reduce((a,b)=>b.sys>a.sys?b:a),lo=rows.reduce((a,b)=>b.sys<a.sys?b:a);
+  const c=cls(avg(sy),avg(di)),irr=rows.filter(r=>r.irregular).length;
+  doc.autoTable({startY:48,head:[["Measure","Value"]],body:[["Readings",rows.length],["Average",`${avg(sy)}/${avg(di)} mmHg (${c.n})`],["Average pulse",avg(pu)+" BPM"],["Highest",`${hi.sys}/${hi.dia} on ${new Date(hi.measured_at).toLocaleDateString()}`],["Lowest",`${lo.sys}/${lo.dia} on ${new Date(lo.measured_at).toLocaleDateString()}`],["Irregular heartbeat flags",irr]],theme:"grid",headStyles:{fillColor:[31,111,178]},styles:{fontSize:10}});
+  const cv=document.createElement("canvas");cv.width=900;cv.height=380;cv.style.cssText="position:fixed;left:-9999px";document.body.appendChild(cv);
+  const ch=mkChart(cv,rows,false);ch.resize(900,380);ch.update("none");
+  let y=doc.lastAutoTable.finalY+6;doc.setFontSize(12);doc.text("Trends",14,y);doc.addImage(cv.toDataURL("image/png"),"PNG",14,y+3,182,76);ch.destroy();cv.remove();
+  doc.addPage();
+  doc.autoTable({startY:14,head:[["Date & time","SYS","DIA","PUL","PP","MAP","Class","Time","Arm","Position","Irreg.","Notes"]],body:[...rows].reverse().map(r=>[fmt(r),r.sys,r.dia,r.pul,pp(r),map(r),cls(r.sys,r.dia).n,r.category,r.arm,r.position,r.irregular?"Yes":"No",r.notes||""]),headStyles:{fillColor:[14,154,167]},styles:{fontSize:7.5,cellPadding:1.6},columnStyles:{11:{cellWidth:30}}});
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(95,122,132);doc.text("For personal tracking only; not a medical diagnosis. Discuss your readings with a doctor. Seek urgent care for 180/120 or higher with symptoms.",14,doc.internal.pageSize.getHeight()-8,{maxWidth:W-28});doc.text(`Page ${i}/${n}`,W-24,doc.internal.pageSize.getHeight()-4)}
+  doc.save(`bp-report-${ymd(new Date())}.pdf`);
+}
+$("#pdfAll").onclick=()=>{const a=[...R].sort((x,y)=>x.measured_at.localeCompare(y.measured_at));pdf(R,a.length?`Complete history (${ymd(a[0].measured_at)} to ${ymd(a.at(-1).measured_at)})`:"")};
+$("#pdfRange").onclick=()=>{const f=$("#rFrom").value,t=$("#rTo").value;if(!f&&!t)return toast("Choose a date range, or use Complete history.");if(f&&t&&f>t)return toast("'From' must be before 'To'.");pdf(inRange(R,f,t),`${f||"start"} to ${t||"today"}`)};
+$("#pdfMonth").onclick=()=>{const m=$("#rMonth").value;if(!m)return toast("Choose a month.");pdf(R.filter(r=>ymd(r.measured_at).startsWith(m)),m)};
+// ---------- settings & data ----------
+function fillT(){$("#tEl").value=T.el;$("#tS1").value=T.s1;$("#tD1").value=T.d1;$("#tS2").value=T.s2;$("#tD2").value=T.d2}
+$("#tSave").onclick=async()=>{const t={el:+$("#tEl").value,s1:+$("#tS1").value,d1:+$("#tD1").value,s2:+$("#tS2").value,d2:+$("#tD2").value};
+  if(Object.values(t).some(v=>!(v>=40&&v<=250))||!(t.el<t.s1&&t.s1<t.s2&&t.d1<t.d2))return toast("Values must be valid and increase from Stage 1 to Stage 2.");
+  const{error}=await sb.auth.updateUser({data:{thresholds:t}});if(error)return toast(error.message);T=t;render();toast("Thresholds saved")};
+$("#tReset").onclick=async()=>{const{error}=await sb.auth.updateUser({data:{thresholds:DEF}});if(error)return toast(error.message);T={...DEF};fillT();render();toast("Defaults restored")};
+$("#exp").onclick=()=>{const b=new Blob([JSON.stringify({exported:new Date().toISOString(),email:user.email,name:user.user_metadata?.name,readings:R},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="bp-data.json";a.click();URL.revokeObjectURL(a.href)};
+$("#delData").onclick=async()=>{if(prompt('This permanently deletes ALL your readings. Type DELETE to confirm.')!=="DELETE")return;const{error}=await sb.from("readings").delete().eq("user_id",user.id);error?toast(error.message):(toast("All readings deleted"),load())};
+$("#delAcc").onclick=async()=>{if(prompt('This permanently deletes your account and all data. Type DELETE ACCOUNT to confirm.')!=="DELETE ACCOUNT")return;const{error}=await sb.rpc("delete_my_account");if(error)return toast("Failed: "+error.message);await sb.auth.signOut();toast("Account deleted")};
+</script></body></html>
