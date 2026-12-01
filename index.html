@@ -44,7 +44,7 @@ main{max-width:1000px;margin:0 auto;padding:1rem}.hide{display:none!important}
 
 <div id="app" class="hide">
 <nav><b>PressureLog</b>
-<button data-v="dash">Dashboard</button><button data-v="add">Add Reading</button><button data-v="hist">History</button><button data-v="ana">Analytics</button><button data-v="rep">Reports</button><button id="out">Log out</button></nav>
+<button data-v="dash">Dashboard</button><button data-v="add">Add Reading</button><button data-v="hist">History</button><button data-v="ana">Analytics</button><button data-v="rep">Reports</button><button data-v="dl">Download</button><button id="out">Log out</button></nav>
 <main>
 <section id="v-dash"><h2>Dashboard</h2>
 <div id="crit" class="card hide" style="border-color:var(--crit);margin-bottom:1rem"><b style="color:var(--crit)">Latest reading is in the hypertensive crisis range.</b> If it stays this high after resting and re-measuring, or you have chest pain, shortness of breath, weakness, vision or speech changes, call emergency services.</div>
@@ -76,6 +76,8 @@ main{max-width:1000px;margin:0 auto;padding:1rem}.hide{display:none!important}
 <div style="height:320px;margin-top:.8rem"><canvas id="ch"></canvas></div></div>
 <div class="card" style="margin-top:1rem"><h3>Weekly summary</h3><div class="tw" id="wk"></div></div>
 <div class="card" style="margin-top:1rem"><h3>Monthly summary</h3><div class="tw" id="mo"></div></div></section>
+
+<section id="v-dl" class="hide"><div class="card" style="text-align:center;padding:2rem 1rem"><h2>Download your readings</h2><p class="mut">One PDF with all your readings, a trend graph, averages, highest and lowest.</p><button class="btn" id="dlPdf" style="font-size:1.1rem;padding:1rem 1.6rem">📄 Download PDF</button></div></section>
 
 <section id="v-rep" class="hide"><h2>Reports</h2>
 <div class="card"><h3>PDF report</h3>
@@ -163,11 +165,11 @@ function dash(){
   $("#kpis").innerHTML=k("Latest reading",`${l.sys}/${l.dia}`,tag(l)+"<br>"+fmt(l))+k("Latest pulse",`${l.pul} <small class="mut">BPM</small>`,l.irregular?"Irregular heartbeat flagged":"")+
    k("Average",`${avg(R.map(r=>r.sys))}/${avg(R.map(r=>r.dia))}`,`Pulse ${avg(R.map(r=>r.pul))} BPM`)+
    k("Highest",`${hi.sys}/${hi.dia}`,fmt(hi))+k("Lowest",`${lo.sys}/${lo.dia}`,fmt(lo))+k("Measurements",R.length,`MAP ${map(l)} · pulse pressure ${pp(l)}`);
-  $("#recent").innerHTML=table(R.slice(0,5),false);
+  $("#recent").innerHTML=table(R.slice(0,5),true);
 }
 function table(rows,act){
   if(!rows.length)return'<p class="mut">No readings match.</p>';
-  return`<table><thead><tr><th>Date</th><th>SYS</th><th>DIA</th><th>PUL</th><th>Status</th><th>Details</th>${act?"<th></th>":""}</tr></thead><tbody>`+rows.map(r=>`<tr><td>${fmt(r)}</td><td>${r.sys}</td><td>${r.dia}</td><td>${r.pul}</td><td>${tag(r)}</td><td class="mut">${r.category}, ${r.arm} arm, ${r.position}, PP ${pp(r)}, MAP ${map(r)}${r.irregular?", irregular":""}${r.notes?" · "+esc(r.notes):""}</td>${act?`<td><button class="btn alt sm" onclick="edit('${r.id}')">Edit</button> <button class="btn danger sm" onclick="del('${r.id}')">Delete</button></td>`:""}</tr>`).join("")+"</tbody></table>";
+  return`<table><thead><tr>${act?"<th></th>":""}<th>Date</th><th>SYS</th><th>DIA</th><th>PUL</th><th>Status</th><th>Details</th></tr></thead><tbody>`+rows.map(r=>`<tr>${act?`<td><button class="btn alt sm" title="Edit reading" aria-label="Edit reading" onclick="edit('${r.id}')">✏️</button> <button class="btn alt sm" title="Delete reading" aria-label="Delete reading" onclick="del('${r.id}')">🗑️</button></td>`:""}<td>${fmt(r)}</td><td>${r.sys}</td><td>${r.dia}</td><td>${r.pul}</td><td>${tag(r)}</td><td class="mut">${r.category}, ${r.arm} arm, ${r.position}, PP ${pp(r)}, MAP ${map(r)}${r.irregular?", irregular":""}${r.notes?" · "+esc(r.notes):""}</td></tr>`).join("")+"</tbody></table>";
 }
 const ymd=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
 function inRange(a,f,t){return a.filter(r=>{const d=ymd(r.measured_at);return(!f||d>=f)&&(!t||d<=t)})}
@@ -246,6 +248,7 @@ function pdf(rows,label){
 $("#pdfAll").onclick=()=>{const a=[...R].sort((x,y)=>x.measured_at.localeCompare(y.measured_at));pdf(R,a.length?`Complete history (${ymd(a[0].measured_at)} to ${ymd(a.at(-1).measured_at)})`:"")};
 $("#pdfRange").onclick=()=>{const f=$("#rFrom").value,t=$("#rTo").value;if(!f&&!t)return toast("Choose a date range, or use Complete history.");if(f&&t&&f>t)return toast("'From' must be before 'To'.");pdf(inRange(R,f,t),`${f||"start"} to ${t||"today"}`)};
 $("#pdfMonth").onclick=()=>{const m=$("#rMonth").value;if(!m)return toast("Choose a month.");pdf(R.filter(r=>ymd(r.measured_at).startsWith(m)),m)};
+$("#dlPdf").onclick=()=>$("#pdfAll").click();
 // ---------- settings & data ----------
 function fillT(){$("#tEl").value=T.el;$("#tS1").value=T.s1;$("#tD1").value=T.d1;$("#tS2").value=T.s2;$("#tD2").value=T.d2}
 $("#tSave").onclick=async()=>{const t={el:+$("#tEl").value,s1:+$("#tS1").value,d1:+$("#tD1").value,s2:+$("#tS2").value,d2:+$("#tD2").value};
